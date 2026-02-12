@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>El Buzón | TransferScan</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    :root {
+      --bg-main: #07142e;
+      --bg-card: #0f1f3f;
+      --bg-card-soft: #152a50;
+      --text-main: #e9f0ff;
+      --text-muted: #9bb0d1;
+      --accent: #6e6cf7;
+      --accent-2: #2bd2ff;
+      --success: #19d67e;
+      --danger: #ff6b8b;
+    }
+    body {
+      min-height: 100vh;
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 15% 20%, rgba(110, 108, 247, 0.22), transparent 40%),
+        radial-gradient(circle at 90% 10%, rgba(43, 210, 255, 0.16), transparent 35%),
+        linear-gradient(130deg, #050f24, var(--bg-main));
+    }
+    .app-shell {
+      max-width: 960px;
+      margin: 3rem auto;
+      padding: 1.25rem;
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(18, 37, 75, 0.9), rgba(8, 22, 48, 0.92));
+      border: 1px solid rgba(113, 133, 176, 0.25);
+      box-shadow: 0 20px 30px rgba(0, 0, 0, 0.35);
+      border-radius: 1.2rem;
+      backdrop-filter: blur(6px);
+    }
+    .brand {
+      font-size: 1.55rem;
+      font-weight: 700;
+    }
+    .brand i {
+      color: var(--accent-2);
+    }
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 1.02rem;
+    }
+    .dropzone {
+      border: 2px dashed rgba(110, 108, 247, 0.5);
+      border-radius: 1rem;
+      background: rgba(7, 19, 42, 0.6);
+      transition: all 0.2s ease;
+      min-height: 250px;
+    }
+    .dropzone.drag-over {
+      border-color: var(--accent-2);
+      background: rgba(24, 44, 84, 0.75);
+      transform: translateY(-2px);
+    }
+    .btn-primary {
+      border: none;
+      background: linear-gradient(90deg, var(--accent), #4d85ff);
+      box-shadow: 0 8px 20px rgba(110, 108, 247, 0.35);
+    }
+    .btn-primary:hover {
+      filter: brightness(1.06);
+    }
+    .file-table td,
+    .file-table th {
+      color: var(--text-main);
+      background: transparent !important;
+      border-color: rgba(113, 133, 176, 0.24);
+    }
+    .status-pill {
+      font-size: 0.8rem;
+      padding: 0.35rem 0.6rem;
+      border-radius: 999px;
+      background: rgba(25, 214, 126, 0.15);
+      color: var(--success);
+      border: 1px solid rgba(25, 214, 126, 0.35);
+    }
+    .small-muted { color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <main class="app-shell">
+    <section class="glass-card p-4 p-md-5">
+      <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-4">
+        <div>
+          <h1 class="brand mb-2"><i class="bi bi-inbox-fill me-2"></i>El Buzón</h1>
+          <p class="subtitle mb-0">Sube comprobantes y deja que tu bot de escritorio los procese automáticamente.</p>
+        </div>
+        <span class="status-pill"><i class="bi bi-cpu me-1"></i>Listo para OCR</span>
+      </div>
+
+      <form id="upload-form" enctype="multipart/form-data">
+        <div id="dropzone" class="dropzone d-flex flex-column justify-content-center align-items-center text-center p-4 mb-3">
+          <i class="bi bi-cloud-upload fs-1 mb-3"></i>
+          <h2 class="h4 mb-2">Arrastra una imagen aquí</h2>
+          <p class="small-muted mb-3">o haz clic para seleccionar un archivo JPG, PNG o WEBP.</p>
+          <input type="file" id="image-input" name="image" accept="image/*" class="form-control d-none">
+          <button type="button" id="choose-file-btn" class="btn btn-outline-light">Seleccionar Imagen</button>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-primary" type="submit"><i class="bi bi-upload me-2"></i>Subir al buzón</button>
+          <button class="btn btn-outline-light" type="button" id="refresh-btn"><i class="bi bi-arrow-clockwise me-2"></i>Actualizar lista</button>
+        </div>
+      </form>
+
+      <div id="alerts" class="mt-3" aria-live="polite"></div>
+
+      <hr class="my-4 border-secondary-subtle">
+
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h3 class="h5 m-0">Imágenes pendientes / recientes</h3>
+        <small class="small-muted" id="last-refresh">Sin actualizar</small>
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle file-table">
+          <thead>
+            <tr>
+              <th>Archivo</th>
+              <th>Tamaño</th>
+              <th>Fecha</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="files-table-body">
+            <tr><td colspan="4" class="small-muted">Aún no hay archivos.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const form = document.getElementById('upload-form');
+    const fileInput = document.getElementById('image-input');
+    const dropzone = document.getElementById('dropzone');
+    const chooseBtn = document.getElementById('choose-file-btn');
+    const alerts = document.getElementById('alerts');
+    const tableBody = document.getElementById('files-table-body');
+    const refreshBtn = document.getElementById('refresh-btn');
+    const lastRefresh = document.getElementById('last-refresh');
+
+    const showAlert = (type, message) => {
+      alerts.innerHTML = `<div class="alert alert-${type}" role="alert">${message}</div>`;
+      setTimeout(() => { alerts.innerHTML = ''; }, 5000);
+    };
+
+    const updateFileList = async () => {
+      try {
+        const response = await fetch('list_files.php');
+        const data = await response.json();
+        if (!data.success) throw new Error(data.error || 'No se pudo listar.');
+
+        if (!data.files.length) {
+          tableBody.innerHTML = '<tr><td colspan="4" class="small-muted">Aún no hay archivos.</td></tr>';
+        } else {
+          tableBody.innerHTML = data.files.map(file => `
+            <tr>
+              <td><a class="link-light" href="${file.url}" target="_blank" rel="noopener">${file.filename}</a></td>
+              <td>${file.size_human}</td>
+              <td>${file.created_at}</td>
+              <td><span class="status-pill">Disponible</span></td>
+            </tr>
+          `).join('');
+        }
+
+        lastRefresh.textContent = `Última actualización: ${new Date().toLocaleTimeString()}`;
+      } catch (error) {
+        showAlert('danger', `Error cargando archivos: ${error.message}`);
+      }
+    };
+
+    chooseBtn.addEventListener('click', () => fileInput.click());
+
+    ['dragenter', 'dragover'].forEach(evt => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add('drag-over');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(evt => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('drag-over');
+      });
+    });
+
+    dropzone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer.files[0];
+      if (file) fileInput.files = e.dataTransfer.files;
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!fileInput.files.length) {
+        showAlert('warning', 'Primero selecciona una imagen para subir.');
+        return;
+      }
+
+      const body = new FormData(form);
+      try {
+        const response = await fetch('upload.php', {
+          method: 'POST',
+          body
+        });
+        const data = await response.json();
+        if (!data.success) throw new Error(data.error || 'Subida no completada');
+        showAlert('success', `Archivo subido: ${data.filename}`);
+        form.reset();
+        await updateFileList();
+      } catch (error) {
+        showAlert('danger', `No se pudo subir: ${error.message}`);
+      }
+    });
+
+    refreshBtn.addEventListener('click', updateFileList);
+
+    updateFileList();
+    setInterval(updateFileList, 15000);
+  </script>
+</body>
+</html>
